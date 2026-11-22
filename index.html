@@ -651,7 +651,7 @@ body {
     <section class="set-sec"><h3 data-i18n="set.secLegal">Rechtliches</h3>
     <button class="btn ghost" id="adPrivacyBtn" type="button" hidden data-i18n="set.adPrivacy">Werbe-Einstellungen</button>
     <p class="legal-links"><a id="privacyLink" href="https://almaz6380.github.io/Mountain-Ride/privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy">Datenschutz</a> · <a id="imprintLink" href="https://almaz6380.github.io/Mountain-Ride/imprint.html" target="_blank" rel="noopener" data-i18n="set.imprint">Impressum</a></p>
-    <p class="app-version" id="appVersion" dir="ltr">v73</p>
+    <p class="app-version" id="appVersion" dir="ltr">v74</p>
     </section>
   </div>
 </div>
@@ -3251,17 +3251,31 @@ body {
   const money = Object.assign({ noAds: false, doubler: false, sinceAd: 0 }, store.get('money', {}));
   const saveMoney = () => store.set('money', money);
   let adsReady = false, iapReady = false, storePrices = {}, adBusy = false;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // Apple's tracking question: iOS drops it silently while the app is not active yet (launch screen, studio intro),
+  // so it is asked once the intro is gone and the app is in front, and asked again if it was swallowed
+  async function askTracking() {
+    if (PLATFORM !== 'ios' || !ADS) return;
+    for (let i = 0; i < 4; i++) {
+      while (document.getElementById('intro') || document.visibilityState !== 'visible') await wait(250);
+      await wait(i ? 1200 : 500);
+      try {
+        if ((await ADS.trackingAuthorizationStatus()).status !== 'notDetermined') return;
+        await ADS.requestTrackingAuthorization();
+      } catch (e) { return; }
+    }
+  }
   async function initMoney() {
     if (ADS) {
+      // consent first: Google's UMP form where the law needs it (EU/UK), then Apple's tracking question, then the ads
       try {
-        // consent first: Google's UMP form where the law needs it (EU/UK), then Apple's tracking question
+        while (document.getElementById('intro')) await wait(250);
         const info = await ADS.requestConsentInfo();
         if (info.isConsentFormAvailable && info.status === 'REQUIRED') await ADS.showConsentForm();
         $('adPrivacyBtn').hidden = info.privacyOptionsRequirementStatus !== 'REQUIRED';
-        if (PLATFORM === 'ios') {
-          const t = await ADS.trackingAuthorizationStatus();
-          if (t.status === 'notDetermined') await ADS.requestTrackingAuthorization();
-        }
+      } catch (e) {}
+      await askTracking();
+      try {
         await ADS.initialize({ initializeForTesting: MONEY.adsTesting });
         adsReady = true;
       } catch (e) {}
