@@ -651,7 +651,7 @@ body {
     <section class="set-sec"><h3 data-i18n="set.secLegal">Rechtliches</h3>
     <button class="btn ghost" id="adPrivacyBtn" type="button" hidden data-i18n="set.adPrivacy">Werbe-Einstellungen</button>
     <p class="legal-links"><a id="privacyLink" href="https://almaz6380.github.io/Mountain-Ride/privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy">Datenschutz</a> · <a id="imprintLink" href="https://almaz6380.github.io/Mountain-Ride/imprint.html" target="_blank" rel="noopener" data-i18n="set.imprint">Impressum</a></p>
-    <p class="app-version" id="appVersion" dir="ltr">v74</p>
+    <p class="app-version" id="appVersion" dir="ltr">v75</p>
     </section>
   </div>
 </div>
@@ -3470,7 +3470,10 @@ body {
   // ---------- High scores: this device / worldwide ----------
   // Worldwide list: fill in a Supabase project URL and its public anon key (see docs/online-bestenliste.md)
   const ONLINE = { url: 'https://xkyzbhtxulnbiimpjaon.supabase.co', key: 'sb_publishable_wJm2EeCIR2hE11_Ge_Ek6Q_JMz-Vp1d' };
-  const onlineReady = !!(ONLINE.url && ONLINE.key) && !/claude\.ai$/.test(location.hostname);
+  // WELLapps (g7.wellapps.app) runs the game in an iframe whose CSP allows no foreign hosts: no worldwide
+  // list, daily ranking, live duel or duel links there (they need Supabase / the github.io page)
+  const AUF_WELLAPPS = /(^|\.)wellapps\.app$/.test(location.hostname);
+  const onlineReady = !!(ONLINE.url && ONLINE.key) && !/claude\.ai$/.test(location.hostname) && !AUF_WELLAPPS;
   // legacy anon keys are JWTs and go in Authorization too; new publishable keys (sb_publishable_…) only as apikey
   const authHeaders = () => ONLINE.key.startsWith('sb_') ? { apikey: ONLINE.key } : { apikey: ONLINE.key, Authorization: 'Bearer ' + ONLINE.key };
   let boardTab = 'local';
@@ -3549,6 +3552,7 @@ body {
       if (boardTab === 'online') { note.hidden = false; note.textContent = tx('board.onlineDown'); }
     }
   }
+  if (AUF_WELLAPPS) $('tabOnline').parentNode.hidden = true;   // only "this device" is left: no tab row
   $('tabLocal').addEventListener('click', () => showBoard('local'));
   $('tabOnline').addEventListener('click', () => showBoard('online'));
   $('tabDaily').addEventListener('click', () => showBoard('daily'));
@@ -4175,7 +4179,7 @@ body {
     box.hidden = !duel;
     $('challengeBtn').textContent = duel ? tx('duel.rematch') : tx('over.challenge');
     $('againBtn').textContent = duel ? tx('duel.revenge') : tx('over.again');
-    $('challengeBtn').hidden = !run.bytes.length || rec.tut || !!slalom;   // a tutorial run has no real course to share
+    $('challengeBtn').hidden = !run.bytes.length || rec.tut || !!slalom || AUF_WELLAPPS;   // a tutorial run has no real course to share
     if (!duel) return;
     const me = lastName || tx('name.you'), win = run.dm > duel.dm ? tx('duel.youWin') : run.dm < duel.dm ? tx('duel.theyWin', { name: duel.name }) : tx('duel.draw');
     box.replaceChildren();
@@ -4311,7 +4315,8 @@ body {
     const t = document.createElement('div'); t.className = 'win'; t.textContent = tx('daily.head', { date: daily.label }) + (isBest ? tx('daily.newBest') : '');
     const row = (a, b) => { const r2 = document.createElement('div'); r2.className = 'row'; const x = document.createElement('b'); x.textContent = a; const y = document.createElement('span'); y.textContent = b; r2.append(x, y); return r2; };
     const rank = row(tx('daily.rank'), onlineReady ? '…' : '–');
-    box.append(t, row(tx('daily.thisRun'), fmt(run.dm) + ' m'), row(tx('daily.best'), fmt(Math.max(run.dm, mine.day === daily.day ? mine.dist : 0)) + ' m'), rank);
+    box.append(t, row(tx('daily.thisRun'), fmt(run.dm) + ' m'), row(tx('daily.best'), fmt(Math.max(run.dm, mine.day === daily.day ? mine.dist : 0)) + ' m'));
+    if (!AUF_WELLAPPS) box.append(rank);   // no worldwide daily ranking on WELLapps
     const send = async name => {
       const ok = run.ok && await postDaily({ day: daily.day, name, dist: run.dm, score: run.sc });
       try {
