@@ -110,3 +110,39 @@ create index if not exists daily_player_idx  on public.daily  (player_id, create
 
 Namen mit Schimpfwörtern (in allen 10 Sprachen) filtert das Spiel selbst: beim Eintragen und beim Anzeigen.
 Einen einzelnen Eintrag löschst du im **Table Editor** (Zeile anklicken → Delete).
+
+## Speicherdauer: Einträge nach 12 Monaten löschen (Datenschutz)
+
+Die Datenschutzerklärung (Abschnitt 3, Stand 9. Dezember 2026) verspricht: Einträge werden 12 Monate nach
+ihrem Zeitpunkt gelöscht. Das muss die Datenbank selbst erledigen. **Noch nicht ausgeführt** – einmalig im
+**SQL Editor** einfügen und **Run** drücken:
+
+```sql
+-- pg_cron einschalten (Supabase: Database → Extensions → pg_cron, oder per SQL)
+create extension if not exists pg_cron;
+
+-- jeden Tag um 03:17 UTC alles löschen, was älter als 12 Monate ist
+select cron.schedule(
+  'bestenliste-aufraeumen',
+  '17 3 * * *',
+  $$
+    delete from public.scores where created_at < now() - interval '12 months';
+    delete from public.daily  where created_at < now() - interval '12 months';
+  $$
+);
+```
+
+Prüfen: `select * from cron.job;` zeigt den Auftrag, `select * from cron.job_run_details order by start_time desc limit 5;`
+die letzten Läufe. Ohne pg_cron: dieselben zwei `delete`-Zeilen mindestens einmal im Monat von Hand ausführen.
+
+## Löschanfrage eines Spielers
+
+Spieler sehen in den Einstellungen die ersten acht Zeichen ihrer Spieler-Kennung („Deine Spieler-Kennung“).
+Schickt jemand diese Zeichen per E-Mail, löscht dieser Code alle seine Einträge (`abcd1234` ersetzen):
+
+```sql
+delete from public.scores where player_id::text like 'abcd1234%';
+delete from public.daily  where player_id::text like 'abcd1234%';
+```
+
+Seit Version 76 lässt sich die Übermittlung in den Einstellungen abschalten („Online-Bestenliste“, Standard an).
